@@ -136,6 +136,44 @@ class TestCreateEmailThreadNote(unittest.TestCase):
         self.assertEqual(files[0].name, "260520_x.pdf")
         self.assertEqual(atts2[0].name, "260520_x.pdf")
 
+    def test_attachment_prefix_is_message_date_not_thread_date(self):
+        # Fil llarg: l'adjunt arriba setmanes després del primer missatge.
+        thread = {
+            'thread_id': 'th-7',
+            'label_names': ['Seguiment/Joan'],
+            'messages': [
+                _msg('m1', '2026-09-16T09:00:00', 'a <a@x.com>', 'viatge', 'inici',
+                     attachments=[{'filename': 'cataleg.pdf', 'mime': 'application/pdf', 'data': b'C'}]),
+                _msg('m2', '2026-10-14T09:00:00', 'b <b@x.com>', 'Re: viatge', 'excel',
+                     attachments=[{'filename': 'trip.xls', 'mime': 'application/vnd.ms-excel', 'data': b'X'}]),
+            ],
+        }
+        note_path, atts = self.writer.create_email_thread_note(thread, self.dest, 'Seguiment/Joan')
+        # La nota conserva la data del fil.
+        self.assertEqual(note_path.name, "260916_viatge.md")
+        self.assertEqual([a.name for a in atts], ["260916_cataleg.pdf", "261014_trip.xls"])
+        self.assertIn("[[Fitxers/261014_trip.xls]]", note_path.read_text(encoding='utf-8'))
+
+    def test_regenerate_reuses_attachment_saved_with_thread_date(self):
+        # Adjunt arxivat amb la regla antiga (prefix = data del fil): en
+        # regenerar el fil no s'ha de duplicar amb el prefix nou.
+        fitxers = self.dest / "Fitxers"
+        fitxers.mkdir()
+        (fitxers / "260916_trip.xls").write_bytes(b"X")
+        thread = {
+            'thread_id': 'th-8',
+            'label_names': ['Seguiment/Joan'],
+            'messages': [
+                _msg('m1', '2026-09-16T09:00:00', 'a <a@x.com>', 'viatge', 'inici'),
+                _msg('m2', '2026-10-14T09:00:00', 'b <b@x.com>', 'Re: viatge', 'excel',
+                     attachments=[{'filename': 'trip.xls', 'mime': 'application/vnd.ms-excel', 'data': b'X'}]),
+            ],
+        }
+        note_path, atts = self.writer.create_email_thread_note(thread, self.dest, 'Seguiment/Joan')
+        self.assertEqual([a.name for a in atts], ["260916_trip.xls"])
+        self.assertEqual([f.name for f in fitxers.iterdir()], ["260916_trip.xls"])
+        self.assertIn("[[Fitxers/260916_trip.xls]]", note_path.read_text(encoding='utf-8'))
+
     def test_extra_labels_go_to_tags(self):
         thread = {
             'thread_id': 'th-5',

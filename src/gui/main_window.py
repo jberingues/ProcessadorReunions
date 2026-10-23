@@ -12,9 +12,7 @@ from wizard_transcripcio import WizardTranscripcio
 from wizard_correccio import WizardCorreccio
 from wizard_processar import WizardProcessar
 from wizard_consolidar import WizardConsolidar
-from wizard_processar_correus import WizardProcessarCorreus
 from wizard_correus import WizardCorreus
-from wizard_fitxers import WizardFitxers
 from gmail_fetcher import GmailFetcher
 from workers import GmailLabelSyncWorker
 
@@ -110,18 +108,17 @@ class MainWindow(QMainWindow):
         self.btn_sync_labels.clicked.connect(self._sync_gmail_labels)
         actions.addWidget(self.btn_sync_labels)
 
-        self.btn_fitxers = QPushButton("Entrar fitxers")
-        self.btn_fitxers.clicked.connect(self._open_fitxers)
-        actions.addWidget(self.btn_fitxers)
-
-        self.btn_processar_correus = QPushButton("Processar correus")
-        self.btn_processar_correus.clicked.connect(self._open_processar_correus)
-        actions.addWidget(self.btn_processar_correus)
-
+        # Re-escaneja el vault a demanda: si una nota s'esborra o es reanomena
+        # fora de l'app (Obsidian, Finder), el tauler no ho veu fins aquí.
+        self.btn_refrescar = QPushButton("Refrescar")
+        self.btn_refrescar.setShortcut("Ctrl+R")  # Cmd+R a macOS
+        self.btn_refrescar.setToolTip("Torna a llegir les notes del vault (Cmd+R)")
+        self.btn_refrescar.clicked.connect(self._refresh_dashboard)
+        actions.addWidget(self.btn_refrescar)
 
         layout.addLayout(actions)
 
-        self._all_buttons = [self.btn_transcripcions, self.btn_correus, self.btn_sync_labels, self.btn_fitxers, self.btn_correccio, self.btn_processar, self.btn_consolidar, self.btn_processar_correus]
+        self._all_buttons = [self.btn_transcripcions, self.btn_correus, self.btn_sync_labels, self.btn_correccio, self.btn_processar, self.btn_consolidar, self.btn_refrescar]
 
         self._refresh_dashboard()
 
@@ -199,20 +196,6 @@ class MainWindow(QMainWindow):
     def _on_label_sync_error(self, msg: str):
         self._wizard_closed()
         QMessageBox.critical(self, "Error sincronitzant etiquetes", msg)
-
-    def _open_fitxers(self):
-        self._disable_all()
-        wizard = WizardFitxers(self.obsidian, self)
-        wizard.finished.connect(self._wizard_closed)
-        wizard.setWindowModality(Qt.ApplicationModal)
-        wizard.show()
-
-    def _open_processar_correus(self):
-        self._disable_all()
-        wizard = WizardProcessarCorreus(self.calendar, self.obsidian, self)
-        wizard.finished.connect(self._wizard_closed)
-        wizard.setWindowModality(Qt.ApplicationModal)
-        wizard.show()
 
     def _open_correccio(self):
         notes = self._selected_notes(self.list_correccio)

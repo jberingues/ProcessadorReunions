@@ -338,7 +338,23 @@ def unique_attachment_path(files_dir: Path, date_prefix: str, original_name: str
         i += 1
 
 
-def place_attachment(files_dir: Path, date_prefix: str, original_name: str, data: bytes) -> Path:
+def _find_identical(files_dir: Path, prefix: str, stem: str, ext: str, data: bytes) -> Path | None:
+    """Busca `<prefix>_<stem>[_N]<ext>` amb bytes idèntics a `data`."""
+    candidate = files_dir / f"{prefix}_{stem}{ext}"
+    i = 2
+    while candidate.exists():
+        try:
+            if candidate.read_bytes() == data:
+                return candidate
+        except OSError:
+            pass
+        candidate = files_dir / f"{prefix}_{stem}_{i}{ext}"
+        i += 1
+    return None
+
+
+def place_attachment(files_dir: Path, date_prefix: str, original_name: str, data: bytes,
+                     legacy_prefix: str | None = None) -> Path:
     """Desa un adjunt amb nom <date_prefix>_<original> de manera idempotent.
 
     - Si el path candidate no existeix: l'escriu i el retorna.
@@ -346,9 +362,16 @@ def place_attachment(files_dir: Path, date_prefix: str, original_name: str, data
       regenerar un fil sense duplicar adjunts.
     - Si existeix amb bytes diferents: afegeix sufix `_2`, `_3`, ... amb
       `unique_attachment_path`.
+    - `legacy_prefix`: prefix amb què s'hauria desat abans (data del fil, regla
+      anterior a 2026-10). Si hi ha un fitxer amb aquest prefix i bytes
+      idèntics, es reusa — en regenerar un fil antic no es dupliquen adjunts.
     """
     files_dir.mkdir(parents=True, exist_ok=True)
     stem, ext = _split_stem_ext(_safe_filename(original_name))
+    if legacy_prefix and legacy_prefix != date_prefix:
+        legacy = _find_identical(files_dir, legacy_prefix, stem, ext, data)
+        if legacy is not None:
+            return legacy
     candidate = files_dir / f"{date_prefix}_{stem}{ext}"
     if candidate.exists():
         try:

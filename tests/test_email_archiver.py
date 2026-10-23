@@ -376,6 +376,30 @@ class TestPlaceAttachment(unittest.TestCase):
         self.assertTrue(subdir.exists())
         self.assertTrue(p.exists())
 
+    # -- legacy_prefix: adjunts arxivats amb la data del fil (abans de 2026-10) --
+
+    def test_reuses_legacy_prefix_when_identical_bytes(self):
+        (self.tmp / "260916_trip.xls").write_bytes(b"XLS")
+        p = place_attachment(self.tmp, "261014", "trip.xls", b"XLS", legacy_prefix="260916")
+        self.assertEqual(p.name, "260916_trip.xls")
+        self.assertFalse((self.tmp / "261014_trip.xls").exists())
+
+    def test_reuses_legacy_numbered_variant(self):
+        (self.tmp / "260916_doc.pdf").write_bytes(b"A")
+        (self.tmp / "260916_doc_2.pdf").write_bytes(b"B")
+        p = place_attachment(self.tmp, "261014", "doc.pdf", b"B", legacy_prefix="260916")
+        self.assertEqual(p.name, "260916_doc_2.pdf")
+
+    def test_legacy_different_bytes_writes_new_prefix(self):
+        (self.tmp / "260916_doc.pdf").write_bytes(b"vell")
+        p = place_attachment(self.tmp, "261014", "doc.pdf", b"nou", legacy_prefix="260916")
+        self.assertEqual(p.name, "261014_doc.pdf")
+        self.assertEqual((self.tmp / "260916_doc.pdf").read_bytes(), b"vell")
+
+    def test_legacy_same_as_prefix_is_noop(self):
+        p = place_attachment(self.tmp, "260916", "doc.pdf", b"X", legacy_prefix="260916")
+        self.assertEqual(p.name, "260916_doc.pdf")
+
 
 class TestProcessedStore(unittest.TestCase):
     def setUp(self):

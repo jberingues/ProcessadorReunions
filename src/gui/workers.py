@@ -2,7 +2,6 @@ import errno
 import socket
 import time
 import logging
-import litellm
 from datetime import datetime, timedelta
 from PySide6.QtCore import QThread, Signal
 
@@ -536,47 +535,6 @@ class EmailArchiveWorker(QThread):
         self.progress.emit(total, total)
         self.log.emit("Acabat.")
         self.finished.emit(summary)
-
-
-class SummaryWorker(QThread):
-    finished = Signal(str)
-    error = Signal(str)
-
-    def __init__(self, transcript, parent=None):
-        super().__init__(parent)
-        self.transcript = transcript
-
-    def run(self):
-        try:
-            from llm_config import log_completion_usage, model_light, reasoning_effort
-            # Tier light: resumir un correu és extracció mecànica.
-            kwargs = {}
-            effort = reasoning_effort()
-            if effort:
-                kwargs['reasoning_effort'] = effort
-            response = litellm.completion(
-                model=model_light(),
-                drop_params=True,
-                **kwargs,
-                messages=[{
-                    "role": "user",
-                    "content": (
-                        "Analitza el text següent i fes un resum estructurat en català.\n"
-                        "Per cada tema diferent que s'hagi tractat:\n"
-                        "1. Posa un titular amb el format exacte: ##### Nom del tema\n"
-                        "2. Sota el titular, afegeix un resum de màxim 3 bullets (-) amb els punts més importants.\n"
-                        "Detecta els temes de forma natural a partir del contingut.\n"
-                        "Sense introducció ni conclusió. Sense línies buides entre temes.\n\n"
-                        f"{self.transcript}"
-                    )
-                }]
-            )
-            log_completion_usage('resum correu', response)
-            summary = response.choices[0].message.content.strip()
-            self.finished.emit(summary)
-        except Exception as e:
-            logger.exception("SummaryWorker error")
-            self.error.emit(str(e))
 
 
 class PlaudListWorker(QThread):
