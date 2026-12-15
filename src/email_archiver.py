@@ -194,7 +194,10 @@ def pick_destination(thread_label_names: list[str], discovery: VaultDiscovery) -
         except ValueError:
             return len(DISPATCH_PRIORITY)
 
-    vault_labels.sort(key=priority_of)
+    # Desempat alfabètic dins el mateix top-level: les etiquetes arriben d'un
+    # set (ordre variable entre execucions) i sense desempat un fil podia
+    # canviar de carpeta en re-arxivar-se.
+    vault_labels.sort(key=lambda l: (priority_of(l), l.casefold(), l))
     primary = vault_labels[0]
     extras = list(vault_labels[1:])
 

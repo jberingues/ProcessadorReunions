@@ -271,6 +271,23 @@ class TestPickDestination(unittest.TestCase):
         self.assertEqual(r.primary_label, "Joan")
         self.assertEqual(r.extra_labels, [])
 
+    def test_same_top_level_tie_is_deterministic(self):
+        # Les etiquetes arriben d'un set (ordre arbitrari): l'empat dins el
+        # mateix top-level s'ha de resoldre igual sigui quin sigui l'ordre.
+        p_alfa = _make_series(self.reunions, "Projectes/alfa")
+        d = discover_vault_series(self.tmp)
+        for labels in (["EUROTRACK", "alfa"], ["alfa", "EUROTRACK"]):
+            r = pick_destination(labels, d)
+            self.assertEqual(r.primary_label, "alfa")
+            self.assertEqual(r.dest, p_alfa)
+            self.assertEqual(r.extra_labels, ["EUROTRACK"])
+
+    def test_extra_labels_order_is_deterministic(self):
+        a = pick_destination(["Joan", "CELO", "EUROTRACK"], self.d)
+        b = pick_destination(["EUROTRACK", "Joan", "CELO"], self.d)
+        self.assertEqual(a.extra_labels, b.extra_labels)
+        self.assertEqual(a.extra_labels, ["CELO", "Joan"])
+
 
 class TestNormalizeSubject(unittest.TestCase):
     def test_strips_re_prefix(self):

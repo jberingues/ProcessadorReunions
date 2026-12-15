@@ -73,6 +73,10 @@ class WizardProcessar(QDialog):
         self.batch_results: dict[int, _BatchItem] = {}
         self._batch_queue: list[int] = []
         self._batch_done_count = 0
+        # Lot en curs (de l'inici fins a _on_batch_all_done). Governa el botó
+        # "Tancar": no es pot deduir de worker_processing.isRunning() perquè el
+        # senyal finished pot arribar abans que run() retorni.
+        self._batch_running = False
         self.worker_processing = None
 
         layout = QVBoxLayout(self)
@@ -253,7 +257,12 @@ class WizardProcessar(QDialog):
             self._batch_queue.append(idx)
 
         self.lbl_batch_status.setText(f"Processant 0/{len(selected_notes)}...")
+        self._batch_running = True
         self._process_next()
+        # Desactiva "Tancar" mentre el lot corre. Abans _go_next cridava
+        # _update_nav abans d'engegar el worker i el botó quedava actiu: es podia
+        # tancar el wizard amb el worker viu i reprocessar la mateixa nota.
+        self._update_nav()
 
     def _process_next(self):
         if not self._batch_queue:
@@ -388,6 +397,8 @@ class WizardProcessar(QDialog):
     # -- Callbacks de workers --
 
     def _batch_on_daily_finished(self, idx, processing_result, md_output):
+        if self._skip_if_already_processed(idx):
+            return
         item = self.batch_results[idx]
         item.processing_result = processing_result
         item.processing_markdown = md_output
@@ -416,6 +427,8 @@ class WizardProcessar(QDialog):
         # (pendent de consolidar). Temes oberts i el fitxer anual NO es toquen
         # aquí: es propaguen a la fase 2 (Consolidar) a partir de l'Ordre del dia
         # ja validat manualment per l'usuari, garantint fidelitat.
+        if self._skip_if_already_processed(idx):
+            return
         item = self.batch_results[idx]
         item.processing_result = processing_result
         try:
@@ -438,6 +451,8 @@ class WizardProcessar(QDialog):
         # Fase 1 (opció Resum): escriu el resum lliure a l'Ordre del dia amb el
         # marcador de tipus 'resum' (perquè la fase 2 propagui NOMÉS a l'anual,
         # sense tocar Temes oberts) i marca la nota '+' (pendent de consolidar).
+        if self._skip_if_already_processed(idx):
+            return
         item = self.batch_results[idx]
         item.processing_result = processing_result
         try:
@@ -459,6 +474,16 @@ class WizardProcessar(QDialog):
         self._process_next()
 
     # -- Helpers d'estat de batch --
+
+    def _skip_if_already_processed(self, idx) -> bool:
+        """Omet l'item si la nota ja no és al seu path (una altra passada l'ha
+        marcat + / * mentre aquest worker corria). Sense això el resultat
+        sobreescrivia l'Ordre del dia (potser ja editat) o duplicava el bloc
+        anual, i després petava en reanomenar (Errno 2)."""
+        if self.batch_results[idx].note['path'].exists():
+            return False
+        self._batch_skip(idx, "ja processada en una altra passada")
+        return True
 
     def _batch_mark_done(self, idx):
         self.batch_results[idx].status = 'saved'
@@ -500,6 +525,7 @@ class WizardProcessar(QDialog):
         if errors:
             parts.append(f"{errors} errors")
         self.lbl_batch_status.setText("Completat: " + ", ".join(parts))
+        self._batch_running = False
         self._update_nav()
 
     # -- Navegació --
@@ -569,6 +595,7 @@ class WizardProcessar(QDialog):
         detach_worker(self.worker_processing)
         self.worker_processing = None
         self._batch_queue.clear()
+        self._batch_running = False
 
     def _confirm_close(self) -> bool:
         if self.worker_processing is None or not self.worker_processing.isRunning():
@@ -595,6 +622,12 @@ class WizardProcessar(QDialog):
         if self._confirm_close():
             super().reject()
 
+    def accept(self):
+        # "Tancar" també ha de passar pel diàleg de confirmació: tancar amb el
+        # worker viu i connectat permetia reprocessar la mateixa nota en paral·lel.
+        if self._confirm_close():
+            super().accept()
+
     def _update_nav(self):
         idx = self._current_page()
         self.btn_back.setEnabled(idx == 1)
@@ -603,9 +636,8 @@ class WizardProcessar(QDialog):
             self.btn_next.setText("Endavant")
             self.btn_next.setEnabled(True)
         elif idx == 1:
-            batch_running = self.worker_processing is not None and self.worker_processing.isRunning()
             self.btn_next.setText("Tancar")
-            self.btn_next.setEnabled(not batch_running and not self._batch_queue)
+            self.btn_next.setEnabled(not self._batch_running)
 
     # -- Utilitats d'extracció de notes --
 

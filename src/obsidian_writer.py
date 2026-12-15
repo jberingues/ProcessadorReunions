@@ -374,9 +374,10 @@ class ObsidianWriter:
         return bool(parts) and not any(p.startswith(('x', '.')) for p in parts)
 
     @staticmethod
-    def project_hub_content(series_dir: Path) -> str:
-        """Contingut inicial de la nota principal d'un projecte. La secció
-        "On trobar la informació" només llista el que la carpeta té."""
+    def project_hub_content(series_dir: Path, tipus: str = 'projecte') -> str:
+        """Contingut inicial de la nota principal d'un projecte (o d'una altra
+        sèrie amb `tipus`, e.g. persona/proveïdor). La secció "On trobar la
+        informació" només llista el que la carpeta té."""
         name = series_dir.name
         has = lambda n: (series_dir / n).exists()
         where = [f"- **Històric de reunions:** fitxers anuals `<Any> {name}.md` d'aquesta carpeta"]
@@ -396,7 +397,7 @@ class ObsidianWriter:
             f"el vault de `[[{name}` i del nom i els àlies en text pla"
         )
         return (
-            f"---\ntype: hub\ntipus: projecte\naliases: []\n---\n# {name}\n\n"
+            f"---\ntype: hub\ntipus: {tipus}\naliases: []\n---\n# {name}\n\n"
             f"## Resum\n*(pendent d’omplir)*\n\n"
             f"## On trobar la informació\n" + '\n'.join(where) + '\n'
         )
